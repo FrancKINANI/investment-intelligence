@@ -1,0 +1,133 @@
+# Investment Intelligence System — Main Configuration
+# This file is version-controlled. Secrets go in .env
+
+[database]
+path = "data/investment_intelligence.db"
+backup_interval_hours = 24
+backup_retention_days = 30
+wal_mode = true
+
+[collection]
+default_timeout_seconds = 30
+max_retries = 3
+backoff_base_seconds = 2
+max_backoff_seconds = 60
+user_agent = "InvestmentIntelligence/0.1.0 (+https://github.com/franckinani/investment-intelligence)"
+
+[collectors.fred]
+enabled = true
+api_key_env = "FRED_API_KEY"
+base_url = "https://api.stlouisfed.org/fred"
+series_ids = [
+    "FEDFUNDS",
+    "DGS2",
+    "DGS10",
+    "DGS30",
+    "T10Y2Y",
+    "CPIAUCSL",
+    "CPILFESL",
+    "PCEPI",
+    "PCECTPI",
+    "UNRATE",
+    "DTWEXBGS",
+    "GOLDPMGBD228NLBM",
+    "PCOPPUSDM",
+]
+update_frequency_hours = 24
+max_age_hours = 48
+observation_lag_days = 1
+
+[collectors.coingecko]
+enabled = true
+base_url = "https://api.coingecko.com/api/v3"
+api_key_env = "COINGECKO_API_KEY"
+assets = ["bitcoin", "ethereum"]
+vs_currency = "usd"
+days_history = 365
+update_frequency_hours = 1
+max_age_hours = 4
+rate_limit_rpm = 50
+
+[collectors.world_bank]
+enabled = true
+base_url = "https://api.worldbank.org/v2"
+format = "json"
+update_frequency_hours = 24
+max_age_hours = 48
+
+[collectors.rss]
+enabled = true
+max_age_hours = 72
+max_items = 50
+feeds = [
+    { id = "cointelegraph", url = "https://cointelegraph.com/rss", category = "crypto", assets = ["BTC", "ETH", "GOLD", "COPPER"] },
+]
+
+[analysis]
+return_windows = ["1d", "7d", "30d", "90d", "180d", "365d"]
+volatility_windows = ["20d", "60d", "120d"]
+correlation_windows = ["60d", "120d"]
+drawdown_lookback_days = 252
+
+[analysis.anomaly]
+return_zscore_threshold = 2.5
+volatility_change_threshold = 0.5
+correlation_breakdown_threshold = 0.3
+volume_zscore_threshold = 3.0
+min_observations_for_calc = 30
+
+[research]
+llm_provider = "nvidia"
+llm_model = "nvidia/nemotron-3-ultra-550b-a55b"
+llm_base_url = "https://integrate.api.nvidia.com/v1"
+llm_timeout_seconds = 120
+max_context_chars = 15000
+verification_required = true
+temperature = 0.1
+max_tokens = 4000
+
+[alerts]
+deduplication_window_hours = 24
+cooldown_hours_level_1 = 0
+cooldown_hours_level_2 = 12
+cooldown_hours_level_3 = 6
+escalation_level_2_unacknowledged_hours = 48
+escalation_level_3_unacknowledged_hours = 24
+
+[notifications]
+telegram_enabled = true
+telegram_chat_id_env = "TELEGRAM_CHAT_ID"
+fallback_to_file = true
+reports_dir = "reports"
+
+[scheduler]
+timezone = "UTC"
+
+[[scheduler.collection_jobs]]
+name = "fred_macro"
+cron = "0 6 * * *"
+collector = "fred"
+
+[[scheduler.collection_jobs]]
+name = "crypto_prices"
+cron = "0 * * * *"
+collector = "coingecko"
+
+[scheduler.analysis_job]
+name = "signal_calculation"
+cron = "15 6 * * *"
+
+[scheduler.daily_brief_job]
+name = "daily_brief"
+cron = "30 6 * * *"
+
+[scheduler.weekly_deep_dive_job]
+name = "weekly_deep_dive"
+cron = "30 6 * * 1"
+
+[logging]
+level = "INFO"
+format = "json"
+file = "logs/investment_intelligence.log"
+max_size_mb = 50
+backup_count = 5

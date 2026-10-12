@@ -1,0 +1,117 @@
+# Investment Intelligence System — Git Ignore Rules
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+*.p12
+*.pfx
+google_token.json
+google_client_secret.json
+google_oauth_pending*.json
+*NVIDIA_API_KEY*
+*FRED_API_KEY*
+*COINGECKO_API_KEY*
+*ALPHAVANTAGE_API_KEY*
+*TELEGRAM_BOT_TOKEN*
+*TELEGRAM_CHAT_ID*
+
+# Database
+data/*.db
+data/*.db-*
+data/*.sqlite
+data/*.sqlite-*
+
+# Logs
+logs/
+*.log
+*.log.*
+
+# Reports (generated)
+reports/
+*.html
+*.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.venv/
+
+# IDE & Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.suo
+
+# Testing & Coverage
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+.tox/
+.nox/
+.hypothesis/
+
+# Type checking
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+
+# Linting
+.ruff_cache/
+
+# Build
+*.whl
+*.tar.gz
+
+# Hermes specific
+~/.hermes/
+.hermes/
+
+# OS
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Local development
+.local/
+local/
+*.local
