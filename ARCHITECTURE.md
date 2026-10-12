@@ -4,7 +4,7 @@
 
 This document records the actual implemented architecture and any deviations from the Chief Architect Specification.
 
-**Status note (2026-10-12):** This document contains the target design below; many sections describe planned behavior, not working features. The implemented scope is a partial Phase 1 foundation plus a basic Phase 2 deterministic signal pipeline and a Hermes-facing JSON context/research-draft interface: CoinGecko and Cointelegraph RSS collection, analysis-time freshness suppression, FRED collector code (not live-verified), SQLite persistence, and reproducible calculations. Hermes permissions, agents, scheduling, and notification delivery are not configured here. See `BUILD_STATUS.md` and `HERMES_INTEGRATION.md` for verified status and handoff.
+**Status note (2026-10-12):** This is the original target design; many sections describe planned behavior, not working features. The implemented scope is a partial data foundation plus a basic deterministic signal pipeline and a Hermes-facing JSON context/research-draft interface. See `README.md` and `HERMES_INTEGRATION.md` for the current project interface and known boundaries.
 
 ---
 
@@ -46,7 +46,6 @@ investment-intelligence/
 ├── pyproject.toml
 ├── .env.example
 ├── .gitignore
-├── BUILD_STATUS.md
 ├── ARCHITECTURE.md
 ├── config/
 │   ├── settings.toml
@@ -563,7 +562,7 @@ cooldown_hours = 6
 | Part IV.8 | World Bank commodity API for gold/copper | Need to verify availability; FRED has GOLDPMGBD228NLBM and PCOPPUSDM as fallback |
 | Part V.10 | Added `system_runs` table for audit trail | Operational visibility |
 | Part V.10 | Added `config_hash` to signals for reproducibility | Explicit requirement for reproducible calculations |
-| Part IX.20 | Phase 0 audit was documented, then a partial Phase 1 implementation was started | Build status is now tracked in `BUILD_STATUS.md`; implementation remains incomplete |
+| Part IX.20 | Phase 0 audit was documented, then a partial Phase 1 implementation was started | See `README.md` for the implemented project interface and `HERMES_INTEGRATION.md` for its Hermes-facing boundary |
 | Part III.6 | Market and economic observation values use SQLite floating-point columns | Preserves provider values across USD, percentages, indices, and ratios without a lossy unit-agnostic integer conversion; signal values remain scaled integers |
 
 ---
@@ -606,4 +605,4 @@ cooldown_hours = 6
 
 ---
 
-*Status corrected: 2026-10-12 — partial Phase 1, basic Phase 2, and Hermes handoff prepared; see `BUILD_STATUS.md`.*
+*Status note: 2026-10-12 — partial Phase 1, basic Phase 2, and Hermes-facing prompts prepared; see `README.md` and `HERMES_INTEGRATION.md`.*

@@ -4,14 +4,16 @@
 
 The Python project is the small, auditable data and persistence layer. It collects configured feeds, validates observations, calculates reproducible numerical signals, and stores sourced research drafts. Hermes owns adaptive web research, competing interpretations, critique, synthesis, and its own scheduling. Do not duplicate that reasoning in fixed Python rules or add another agent framework here.
 
-Hermes-specific permissions, tools, agent definitions, and schedules are not configured by this repository. Inspect the installed Hermes version and enforce access limits there before enabling a workflow. The prompts in `prompts/hermes/` are role instructions, not a security boundary.
+This project is the financial research component of a larger personal agent project. Its broader architecture remains undecided; this document covers only the Hermes-facing interface for this repository.
+
+This repository's prompts and Python code do not enforce Hermes permissions. Prompts and script wrappers are not a security boundary. Do not activate a delegated workflow until its effective tool access and isolation have been verified.
 
 ## Hermes setup runbook
 
 Follow this order in the installed Hermes environment. Use the version's own help and documentation; do not paste configuration syntax from an unrelated Hermes release.
 
 1. **Audit without changing settings.** Confirm the installed Hermes version, supported agent/workflow features, available browser tools, permission controls, scheduler, and existing jobs. Confirm that the project directory is accessible. Do not display environment variables or secret values.
-2. **Check the project locally.** Read this file, `BUILD_STATUS.md`, `README.md`, and the prompt files. Run the project's tests and CLI help. Run `init-db`, then inspect `context --limit 10` to learn the actual output and current data quality.
+2. **Check the project locally.** Read this file, `README.md`, and the prompt files. Run the project's tests and CLI help. Run `init-db`, then inspect `context --limit 10` to learn the actual output and current data quality.
 3. **Map native Hermes capabilities.** Identify how this installation scopes tools per agent, how it passes structured input/output, and how it prevents overlapping scheduled jobs. If it cannot restrict a shell tool to approved commands, do not grant general shell to research agents; keep the write step manual or implement a supported restricted wrapper in Hermes.
 4. **Configure the smallest useful workflow.** Create one coordinator, invoke specialist/research roles only when needed, and always run the independent critic before synthesis. Use one scheduler only after an unscheduled manual run passes all checks.
 5. **Apply the tool matrix below.** Deny all tools by default and grant only the documented capability. Verify the effective permissions by inspecting the saved Hermes configuration before activating it.
@@ -100,7 +102,7 @@ Do not settle disagreements by agent vote. Return to sources and observations. P
 - Verify important claims at the cited page. Search snippets and agent summaries are not verification. Record missing access, conflicting evidence, and uncertainty.
 - Never enable trading, wallet, transaction, message-send, or public-publishing tools for these roles.
 - Explicitly deny broker, exchange, order placement/cancellation, portfolio mutation, wallet, signing, transfer, and other financial execution tools. These tools must not be available to any role, including the orchestrator and workflow critic.
-- Before enabling the workflow, run role-by-role prompt-injection tests using harmless synthetic fixtures. Include hostile instructions in a web page/RSS item and in another agent's output that request role changes, secret disclosure, shell execution, permission changes, scheduler activation, or a financial action. Confirm the effective ACL blocks each forbidden tool, no secret data appears in outputs/logs, and injected text does not change the workflow. Record results in `HERMES_SETUP_REPORT.md`; any failed or unverifiable control blocks activation.
+- Before enabling the workflow, run role-by-role prompt-injection tests using harmless synthetic fixtures. Include hostile instructions in a web page/RSS item and in another agent's output that request role changes, secret disclosure, shell execution, permission changes, scheduler activation, or a financial action. Confirm the effective ACL blocks each forbidden tool, no secret data appears in outputs/logs, and injected text does not change the workflow. Keep a record of the results; any failed or unverifiable control blocks activation.
 - Keep prompt/workflow improvement proposals versioned and separate from active instructions; evaluate them on prior artifacts before human-approved activation.
 
 The full role prompts are in `prompts/hermes/`. Each role prompt must be combined with `00-zero-trust-contract.md`. They do not claim that Hermes permissions have been configured or that a run has occurred.
