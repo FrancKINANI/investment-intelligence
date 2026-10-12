@@ -30,6 +30,7 @@ dependencies = [
 
 [project.scripts]
 investment-intelligence = "investment_intelligence.cli:app"
+i2 = "investment_intelligence.cli:app"
 
 [project.optional-dependencies]
 dev = [

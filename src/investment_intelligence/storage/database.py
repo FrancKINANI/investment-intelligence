@@ -141,6 +141,9 @@ class ResearchReport(Base):
     generated_ts = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
     trigger_signal_ids = Column(JSON)
     source_observation_ids = Column(JSON)
+    source_references = Column(JSON)
+    external_id = Column(String)
+    producer = Column(String)
     status = Column(String, default="draft", nullable=False)  # draft, delivered, archived
     delivered_via = Column(String)
     delivered_ts = Column(DateTime)
@@ -348,6 +351,24 @@ def init_database() -> None:
             )
         if "quality_notes" not in columns:
             connection.execute(text("ALTER TABLE news_events ADD COLUMN quality_notes TEXT"))
+
+        report_columns = {
+            column["name"] for column in inspect(connection).get_columns("research_reports")
+        }
+        if "source_references" not in report_columns:
+            connection.execute(
+                text("ALTER TABLE research_reports ADD COLUMN source_references JSON")
+            )
+        if "external_id" not in report_columns:
+            connection.execute(text("ALTER TABLE research_reports ADD COLUMN external_id VARCHAR"))
+        if "producer" not in report_columns:
+            connection.execute(text("ALTER TABLE research_reports ADD COLUMN producer VARCHAR"))
+        connection.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_research_report_external_id "
+                "ON research_reports (external_id) WHERE external_id IS NOT NULL"
+            )
+        )
 
 
 def drop_database() -> None:

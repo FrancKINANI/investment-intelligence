@@ -4,7 +4,7 @@
 
 This document records the actual implemented architecture and any deviations from the Chief Architect Specification.
 
-**Status note (2026-10-12):** This document contains the target design below; many sections describe planned behavior, not working features. The implemented scope is a partial Phase 1 foundation plus a basic Phase 2 deterministic signal pipeline: CoinGecko and Cointelegraph RSS collection, analysis-time freshness suppression, FRED collector code (not live-verified), SQLite persistence, manual CLI, and reproducible calculations. There is no Hermes integration, scheduler, reporting, or alert delivery yet. See `BUILD_STATUS.md` and `HERMES_INTEGRATION.md` for verified status and the proposed handoff.
+**Status note (2026-10-12):** This document contains the target design below; many sections describe planned behavior, not working features. The implemented scope is a partial Phase 1 foundation plus a basic Phase 2 deterministic signal pipeline and a Hermes-facing JSON context/research-draft interface: CoinGecko and Cointelegraph RSS collection, analysis-time freshness suppression, FRED collector code (not live-verified), SQLite persistence, and reproducible calculations. Hermes permissions, agents, scheduling, and notification delivery are not configured here. See `BUILD_STATUS.md` and `HERMES_INTEGRATION.md` for verified status and handoff.
 
 ---
 
@@ -125,7 +125,7 @@ Human Review → Thesis Updates → Outcome Tracking
 ## 5. Component Responsibilities
 
 ### 5.1 Hermes Orchestration
-**Status: not implemented.** The current CLI can be invoked manually. Hermes scheduling, research, briefs, Telegram delivery, and job-level deduplication are future work.
+**Status: handoff interface prepared; Hermes workflow not implemented in this repository.** The CLI exposes a read-only JSON research context and an importer for immutable sourced draft reports. Hermes scheduling, agent permissions, research execution, briefs, notifications, and job-level deduplication must be configured and verified in Hermes.
 
 ### 5.2 Data Collectors
 The current collectors implement:
@@ -264,6 +264,9 @@ CREATE TABLE research_reports (
     generated_ts TEXT NOT NULL DEFAULT (datetime('now')),
     trigger_signal_ids TEXT,  -- JSON array of calculated_signals ids
     source_observation_ids TEXT,  -- JSON array of observations cited
+    source_references TEXT,  -- JSON array of URL and typed database references
+    external_id TEXT,  -- immutable idempotency key for imported Hermes artifacts
+    producer TEXT,  -- agent/workflow role that produced this draft
     status TEXT NOT NULL DEFAULT 'draft',  -- 'draft', 'delivered', 'archived'
     delivered_via TEXT,  -- 'telegram', 'file'
     delivered_ts TEXT
@@ -581,11 +584,11 @@ cooldown_hours = 6
 
 ## 10. Next Steps
 
-1. Add cadence-aware source freshness checks, stale-data suppression, and configurable alert thresholds to analysis.
-2. Add provider-mocked end-to-end tests and expand public RSS sources, preferring primary sources where available.
-3. Add OHLC collection and verify database backup/recovery behavior.
-4. Integrate Hermes as an orchestrator of the existing CLI, then add researched briefs and human-reviewed notifications.
-5. Implement thesis versioning, paper tracking, and point-in-time evaluation after the data and alert foundations are reliable.
+1. Complete remaining Phase 1 work: provider-mocked tests, additional primary sources, OHLC support, and backup/recovery checks.
+2. Complete Phase 2: configurable signal thresholds, anomaly rules, non-daily cadence handling, and end-to-end evaluation.
+3. In Hermes, inspect the installed capabilities and enforce least-privilege permissions before enabling the prompts and CLI workflow.
+4. Validate Hermes collection, independent criticism, synthesis, persistence, scheduling, and alert behavior against failures and hostile source content.
+5. Add point-in-time evaluation and thesis/paper tracking in later phases.
 
 ## 11. Verified Implementation Snapshot (2026-10-12)
 
@@ -596,9 +599,11 @@ cooldown_hours = 6
 - FRED and commodity collectors are implemented, but no live FRED collection was verified; an API key is required.
 - Deterministic returns, sample volatility, maximum drawdown, relative performance, and Pearson correlation are calculated from valid daily observations and persisted with input IDs and a configuration hash.
 - The first run persisted 20 signals from BTC/ETH history. 365-day returns were skipped because the collected history did not span enough distinct daily observations; gold/copper signals await FRED data.
-- Automated tests: 24 passed. Changed Python files pass Ruff.
-- The local `.git` path is empty, so this checkout currently has no usable Git metadata.
+- The CLI exposes bounded JSON context with freshness and recent run status, plus import/list/show commands for immutable sourced research drafts.
+- The Hermes prompt pack includes source research, crypto and macro analysis, independent evidence criticism, synthesis, and workflow improvement roles under a shared zero-trust policy.
+- Automated tests: 29 passed. Ruff passed on changed Python files. The local database schema migration and JSON context/research-list commands succeeded.
+- The local branch tracks `origin/master` at the provided repository. The current implementation changes are uncommitted; network DNS prevented a fresh remote check, and nothing was pushed.
 
 ---
 
-*Status corrected: 2026-10-12 — partial Phase 1 and basic Phase 2; see `BUILD_STATUS.md`.*
+*Status corrected: 2026-10-12 — partial Phase 1, basic Phase 2, and Hermes handoff prepared; see `BUILD_STATUS.md`.*

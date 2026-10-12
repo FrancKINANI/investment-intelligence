@@ -1,6 +1,11 @@
 """Deterministic calculations over ordered market observations."""
 
-from investment_intelligence.analysis.engine import PricePoint, SignalValue, calculate_signals
+from investment_intelligence.analysis.engine import (
+    PricePoint,
+    SignalValue,
+    calculate_signals,
+    exclude_stale_market_rows,
+)
 from investment_intelligence.analysis.signals import (
     daily_returns,
     max_drawdown,
@@ -20,4 +25,5 @@ __all__ = [
     "PricePoint",
     "SignalValue",
     "calculate_signals",
+    "exclude_stale_market_rows",
 ]

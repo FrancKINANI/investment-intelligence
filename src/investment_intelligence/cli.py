@@ -8,9 +8,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Annotated, Literal
 
 import typer
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
@@ -39,6 +43,7 @@ from investment_intelligence.storage import (
     MarketObservation as DBMarketObservation,
 )
 from investment_intelligence.storage import NewsEvent as DBNewsEvent
+from investment_intelligence.storage import ResearchReport as DBResearchReport
 
 app = typer.Typer(
     name="investment-intelligence",
@@ -46,6 +51,46 @@ app = typer.Typer(
     add_completion=False,
 )
 console = Console()
+research_app = typer.Typer(help="Store and retrieve sourced Hermes research artifacts")
+app.add_typer(research_app, name="research")
+
+
+class URLSourceReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["url"]
+    url: HttpUrl
+    title: str = Field(min_length=1, max_length=500)
+    publisher: str = Field(min_length=1, max_length=200)
+    published_at: str | None = Field(default=None, max_length=100)
+    retrieved_at: str = Field(min_length=1, max_length=100)
+
+
+class RecordSourceReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal[
+        "market_observation",
+        "economic_observation",
+        "news_event",
+        "signal",
+        "research_report",
+    ]
+    id: int = Field(gt=0)
+
+
+SourceReference = Annotated[URLSourceReference | RecordSourceReference, Field(discriminator="kind")]
+
+
+class ResearchArtifact(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    external_id: str | None = Field(default=None, min_length=1, max_length=200)
+    producer: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}$")
+    report_type: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")
+    title: str = Field(min_length=1, max_length=300)
+    content_markdown: str = Field(min_length=1, max_length=100_000)
+    sources: list[SourceReference] = Field(min_length=1, max_length=100)
 
 
 def _record_run_start(run_type: str, component: str) -> int:
@@ -359,6 +404,284 @@ def calculate() -> None:
         _record_run_complete(run_id, "failed", error_message=str(exc))
         console.print(f"[red]Signal calculation failed: {exc}[/red]")
         raise typer.Exit(1) from exc
+
+
+@app.command()
+def context(
+    limit: int = typer.Option(100, min=1, max=1000, help="Maximum records per collection"),
+) -> None:
+    """Print a JSON research context with data, provenance, and freshness state."""
+    settings = get_settings()
+    as_of = datetime.now(UTC)
+    freshness_limits = {
+        "coingecko": settings.collectors.coingecko.max_age_hours,
+        "commodities_fred": settings.collectors.fred.max_age_hours,
+    }
+    cutoff = as_of - timedelta(days=400)
+    with session_scope() as session:
+        market_rows = (
+            session.query(DBMarketObservation)
+            .filter(
+                DBMarketObservation.asset_id.in_(("BTC", "ETH", "GOLD", "COPPER")),
+                DBMarketObservation.observation_ts >= cutoff,
+            )
+            .order_by(DBMarketObservation.observation_ts.desc())
+            .limit(limit)
+            .all()
+        )
+        economic_rows = (
+            session.query(DBEconomicObservation)
+            .order_by(DBEconomicObservation.observation_ts.desc())
+            .limit(limit)
+            .all()
+        )
+        news_rows = (
+            session.query(DBNewsEvent).order_by(DBNewsEvent.published_ts.desc()).limit(limit).all()
+        )
+        signal_rows = (
+            session.query(DBCalculatedSignal)
+            .order_by(DBCalculatedSignal.calculation_ts.desc())
+            .limit(limit)
+            .all()
+        )
+        run_rows = session.query(SystemRun).order_by(SystemRun.started_ts.desc()).limit(20).all()
+
+    _, stale_series = exclude_stale_market_rows(market_rows, freshness_limits, as_of)
+    stale_keys = {tuple(item.split(":", maxsplit=1)) for item in stale_series}
+
+    def iso(value: datetime | None) -> str | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        return value.isoformat()
+
+    result = {
+        "as_of": iso(as_of),
+        "freshness_limits_hours": freshness_limits,
+        "stale_source_asset_series": stale_series,
+        "market_observations": [
+            {
+                "id": row.id,
+                "source_id": row.source_id,
+                "asset_id": row.asset_id,
+                "observation_ts": iso(row.observation_ts),
+                "retrieval_ts": iso(row.retrieval_ts),
+                "value": row.value,
+                "unit": row.unit,
+                "source_url": row.source_url,
+                "quality_status": (
+                    "stale"
+                    if row.quality_status == "valid" and (row.source_id, row.asset_id) in stale_keys
+                    else row.quality_status
+                ),
+                "quality_notes": row.quality_notes,
+            }
+            for row in market_rows
+        ],
+        "economic_observations": [
+            {
+                "id": row.id,
+                "source_id": row.source_id,
+                "indicator_id": row.indicator_id,
+                "observation_ts": iso(row.observation_ts),
+                "retrieval_ts": iso(row.retrieval_ts),
+                "value": row.value,
+                "unit": row.unit,
+                "source_url": row.source_url,
+                "quality_status": row.quality_status,
+                "quality_notes": row.quality_notes,
+            }
+            for row in economic_rows
+        ],
+        "news_events": [
+            {
+                "id": row.id,
+                "source_id": row.source_id,
+                "title": row.title,
+                "summary": row.summary,
+                "url": row.url,
+                "published_ts": iso(row.published_ts),
+                "retrieval_ts": iso(row.retrieval_ts),
+                "category": row.category,
+                "assets_mentioned": row.assets_mentioned,
+                "quality_status": row.quality_status,
+            }
+            for row in news_rows
+        ],
+        "signals": [
+            {
+                "id": row.id,
+                "signal_type": row.signal_type,
+                "asset_id": row.asset_id,
+                "window": row.window,
+                "value": row.value / 10_000,
+                "severity": row.severity,
+                "calculation_ts": iso(row.calculation_ts),
+                "input_observation_ids": row.input_observation_ids,
+                "config_hash": row.config_hash,
+            }
+            for row in signal_rows
+        ],
+        "recent_runs": [
+            {
+                "id": row.id,
+                "run_type": row.run_type,
+                "component": row.component,
+                "started_ts": iso(row.started_ts),
+                "completed_ts": iso(row.completed_ts),
+                "status": row.status,
+                "observations_collected": row.observations_collected,
+                "signals_calculated": row.signals_calculated,
+                "error_message": row.error_message,
+            }
+            for row in run_rows
+        ],
+    }
+    typer.echo(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+
+
+def _read_artifact_input(path: str) -> str:
+    if path == "-":
+        raw = sys.stdin.read(1_000_001)
+    else:
+        input_path = Path(path)
+        if input_path.stat().st_size > 1_000_000:
+            raise typer.BadParameter("Research artifact exceeds the 1 MB limit")
+        raw = input_path.read_text(encoding="utf-8")
+    if len(raw.encode("utf-8")) > 1_000_000:
+        raise typer.BadParameter("Research artifact exceeds the 1 MB limit")
+    return raw
+
+
+@research_app.command("import")
+def research_import(
+    path: str = typer.Argument(help="JSON artifact file, or '-' to read JSON from stdin"),
+) -> None:
+    """Validate and persist a sourced Hermes research artifact as an immutable draft."""
+    try:
+        artifact = ResearchArtifact.model_validate_json(_read_artifact_input(path))
+    except Exception as exc:
+        raise typer.BadParameter(f"Invalid research artifact: {exc}") from exc
+
+    payload = artifact.model_dump(mode="json")
+    canonical_payload = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    external_id = artifact.external_id or hashlib.sha256(canonical_payload.encode()).hexdigest()
+    source_references = [source.model_dump(mode="json") for source in artifact.sources]
+    observation_ids = [
+        source.id
+        for source in artifact.sources
+        if isinstance(source, RecordSourceReference)
+        and source.kind in ("market_observation", "economic_observation")
+    ]
+    signal_ids = [
+        source.id
+        for source in artifact.sources
+        if isinstance(source, RecordSourceReference) and source.kind == "signal"
+    ]
+    models = {
+        "market_observation": DBMarketObservation,
+        "economic_observation": DBEconomicObservation,
+        "news_event": DBNewsEvent,
+        "signal": DBCalculatedSignal,
+        "research_report": DBResearchReport,
+    }
+
+    with session_scope() as session:
+        for source in artifact.sources:
+            if isinstance(source, RecordSourceReference):
+                if session.get(models[source.kind], source.id) is None:
+                    raise typer.BadParameter(f"Unknown {source.kind} record id: {source.id}")
+        existing = session.query(DBResearchReport).filter_by(external_id=external_id).one_or_none()
+        if existing:
+            same_artifact = (
+                existing.producer == artifact.producer
+                and existing.report_type == artifact.report_type
+                and existing.title == artifact.title
+                and existing.content_markdown == artifact.content_markdown
+                and (existing.source_references or []) == source_references
+            )
+            if not same_artifact:
+                raise typer.BadParameter(
+                    "This external_id already identifies different content; use a new id "
+                    "to preserve the previous artifact."
+                )
+            report_id = existing.id
+            created = False
+        else:
+            report = DBResearchReport(
+                external_id=external_id,
+                producer=artifact.producer,
+                report_type=artifact.report_type,
+                title=artifact.title,
+                content_markdown=artifact.content_markdown,
+                source_references=source_references,
+                source_observation_ids=observation_ids,
+                trigger_signal_ids=signal_ids,
+                status="draft",
+            )
+            session.add(report)
+            session.flush()
+            report_id = report.id
+            created = True
+
+    typer.echo(
+        json.dumps(
+            {"ok": True, "report_id": report_id, "external_id": external_id, "created": created},
+            separators=(",", ":"),
+        )
+    )
+
+
+@research_app.command("list")
+def research_list(
+    limit: int = typer.Option(50, min=1, max=500),
+) -> None:
+    """List stored research artifacts as JSON."""
+    with session_scope() as session:
+        reports = (
+            session.query(DBResearchReport)
+            .order_by(DBResearchReport.generated_ts.desc())
+            .limit(limit)
+            .all()
+        )
+        result = [
+            {
+                "report_id": report.id,
+                "external_id": report.external_id,
+                "producer": report.producer,
+                "report_type": report.report_type,
+                "title": report.title,
+                "generated_ts": report.generated_ts.isoformat(),
+                "status": report.status,
+                "sources": report.source_references or [],
+            }
+            for report in reports
+        ]
+    typer.echo(json.dumps({"reports": result}, ensure_ascii=False, separators=(",", ":")))
+
+
+@research_app.command("show")
+def research_show(report_id: int) -> None:
+    """Show a stored research artifact as JSON."""
+    with session_scope() as session:
+        report = session.get(DBResearchReport, report_id)
+        if report is None:
+            raise typer.BadParameter(f"Unknown report id: {report_id}")
+        result = {
+            "report_id": report.id,
+            "external_id": report.external_id,
+            "producer": report.producer,
+            "report_type": report.report_type,
+            "title": report.title,
+            "content_markdown": report.content_markdown,
+            "generated_ts": report.generated_ts.isoformat(),
+            "status": report.status,
+            "sources": report.source_references or [],
+            "source_observation_ids": report.source_observation_ids or [],
+            "trigger_signal_ids": report.trigger_signal_ids or [],
+        }
+    typer.echo(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
 
 
 @app.command()

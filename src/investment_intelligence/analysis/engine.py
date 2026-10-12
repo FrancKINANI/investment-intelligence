@@ -35,7 +35,7 @@ def exclude_stale_market_rows(
     max_age_hours_by_source: dict[str, int],
     now: datetime | None = None,
 ) -> tuple[list, list[str]]:
-    """Exclude complete source/asset series whose newest observation is stale."""
+    """Exclude stale series and sources without a valid freshness policy."""
     current_time = now or datetime.now(UTC)
     if current_time.tzinfo is None:
         current_time = current_time.replace(tzinfo=UTC)
@@ -52,8 +52,9 @@ def exclude_stale_market_rows(
     stale_series = {
         key
         for key, latest in latest_by_series.items()
-        if key[0] in max_age_hours_by_source
-        and current_time - latest > timedelta(hours=max_age_hours_by_source[key[0]])
+        if key[0] not in max_age_hours_by_source
+        or max_age_hours_by_source[key[0]] < 1
+        or current_time - latest > timedelta(hours=max_age_hours_by_source[key[0]])
     }
     kept_rows = [row for row in rows if (row.source_id, row.asset_id) not in stale_series]
     stale_labels = [f"{source_id}:{asset_id}" for source_id, asset_id in sorted(stale_series)]

@@ -1,4 +1,5 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -6,6 +7,7 @@ from investment_intelligence.analysis import (
     PricePoint,
     calculate_signals,
     daily_returns,
+    exclude_stale_market_rows,
     max_drawdown,
     period_return,
     relative_performance,
@@ -58,3 +60,41 @@ def test_signal_engine_aligns_series_and_traces_observations():
     assert relative.asset_id == "BTC/GOLD"
     assert relative.value == pytest.approx(120 / 110 - 110 / 105)
     assert relative.input_observation_ids == [2, 3, 12, 13]
+
+
+def test_freshness_filter_excludes_a_whole_stale_series():
+    now = datetime(2026, 10, 12, 12, tzinfo=UTC)
+    rows = [
+        SimpleNamespace(
+            source_id="coingecko",
+            asset_id="BTC",
+            observation_ts=now - timedelta(hours=12 - i),
+        )
+        for i in range(3)
+    ]
+    rows.append(
+        SimpleNamespace(
+            source_id="coingecko",
+            asset_id="ETH",
+            observation_ts=now - timedelta(hours=2),
+        )
+    )
+
+    fresh, stale = exclude_stale_market_rows(rows, {"coingecko": 4}, now)
+
+    assert [row.asset_id for row in fresh] == ["ETH"]
+    assert stale == ["coingecko:BTC"]
+
+
+def test_freshness_filter_fails_closed_for_unknown_sources():
+    now = datetime(2026, 10, 12, 12, tzinfo=UTC)
+    row = SimpleNamespace(
+        source_id="unconfigured_feed",
+        asset_id="BTC",
+        observation_ts=now,
+    )
+
+    fresh, stale = exclude_stale_market_rows([row], {}, now)
+
+    assert fresh == []
+    assert stale == ["unconfigured_feed:BTC"]
